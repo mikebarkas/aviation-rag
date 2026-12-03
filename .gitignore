@@ -1,0 +1,13 @@
+# Downloaded source documents are fetched by scripts/download.py, never committed
+data/
+
+# Secrets and local settings
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# macOS
+.DS_Store

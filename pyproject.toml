@@ -1,0 +1,13 @@
+[project]
+name = "aviation-rag"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.165.1",
+    "httpx>=0.29.0",
+    "numpy>=2.5.5",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.9",
+    "pypdf>=7.2.0",
+    "uvicorn[standard]>=0.55.0",
+]

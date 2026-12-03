@@ -1,0 +1,35 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag  # local development only
+      POSTGRES_DB: rag
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag"]
+      interval: 2s
+      retries: 15
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://rag:rag@db:5432/rag
+      # Ollama runs outside Docker. Set OLLAMA_URL in .env to point at another machine.
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      DATA_DIR: /app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # needed on Linux; Docker Desktop has it already
+    volumes:
+      - ./data:/app/data  # the downloaded PDF stays on the host between runs
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

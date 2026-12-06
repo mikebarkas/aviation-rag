@@ -4,6 +4,8 @@ Retrieval-augmented generation (RAG) over the FAA *Instrument Flying Handbook* (
 
 > Study material only. Not for flight. Verify against current FAA publications.
 
+The same pipeline built with LangChain is in [langchain_app/](langchain_app), with a comparison of the two. It runs next to this one on port 8001.
+
 ## How it works
 
 ```

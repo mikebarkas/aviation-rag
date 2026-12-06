@@ -1,0 +1,15 @@
+[project]
+name = "aviation-rag-langchain"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.165.2",
+    "langchain-community>=0.4.2",
+    "langchain-ollama>=1.2.0",
+    "langchain-postgres>=0.0.19",
+    "langchain-text-splitters>=1.2.0",
+    "psycopg[binary]>=3.3.9",
+    "pypdf>=7.2.0",
+    "sqlalchemy>=2.1.10",
+    "uvicorn[standard]>=0.55.0",
+]

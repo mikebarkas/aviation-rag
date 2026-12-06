@@ -43,15 +43,20 @@ def embeddings() -> NomicEmbeddings:
     return NomicEmbeddings(model=EMBED_MODEL, base_url=OLLAMA_URL)
 
 
-@cache
-def vector_store() -> PGVectorStore:
-    """Open the table made by ingest. Cosine distance is the default strategy."""
+def open_store(table: str) -> PGVectorStore:
+    """Open a table made by init_vectorstore_table. Cosine distance is the default strategy."""
     return PGVectorStore.create_sync(
         engine=engine(),
         embedding_service=embeddings(),
-        table_name=TABLE,
+        table_name=table,
         metadata_columns=METADATA_COLUMNS,
     )
+
+
+@cache
+def vector_store() -> PGVectorStore:
+    """The table the API reads from."""
+    return open_store(TABLE)
 
 
 def chat_model() -> ChatOllama:

@@ -33,16 +33,16 @@ curl -s localhost:8001/ask -H 'content-type: application/json' \
 
 | | Plain | LangChain |
 |---|---|---|
-| Chunks | 909 | 922 |
+| Chunks | 909 | 918 |
 | Median length | 1,101 characters | 1,454 characters |
-| Shortest | 72 characters | 4 characters |
+| Shortest | 72 characters | 51 characters |
 | Chunks that span two pages | 229 | 0 |
 | Citation | chapter, heading path, printed page | printed page only |
 
 - **Sections are lost.** `PyPDFLoader` gives text and a page label (`page_label`, for example `7-12`) and nothing about chapters or headings. Citations still have the right page, but not "Holding Procedures > Standard Entry Procedures". The plain version also embeds the heading path with each chunk, which this version cannot do.
 - **Figures are kept as text.** Chart labels, instrument readouts and figure captions end up in chunks (page 7-40 starts with "4300 4200 4100 ..." from an altimeter tape). The plain version drops them by font.
 - **Chunks never cross a page.** The splitter works page by page, so a sentence that runs over a page break is cut in two. Chunk boundaries follow size, not sections, so one chunk can hold the end of one topic and the start of the next.
-- **Leftovers.** 4 chunks hold only a page label, such as "7-62". Hyphenated words at line ends are not rejoined.
+- **Leftovers.** The splitter leaves 4 chunks that hold only a page label, such as "7-62". Ingest drops chunks under 50 characters. Hyphenated words at line ends are not rejoined.
 
 ### Answers
 
@@ -61,7 +61,8 @@ Retrieval found the same key pages for every question, often in a different orde
 
 ### What the framework saves and what it hides
 
-- **Saves:** about 280 lines of code against 470, mostly from not writing the PDF parser, the SQL and the HTTP calls. Swapping the store, model or loader is a one-line change.
+- **Saves:** about 330 lines of code against 470, mostly from not writing the PDF parser, the SQL and the HTTP calls. Swapping the store, model or loader is a one-line change.
 - **Hides:** nomic-embed-text's task prefixes. `OllamaEmbeddings` sends text unchanged, so questions and passages are embedded without them unless you subclass it. `PGVectorStore` calls the async methods (`aembed_query`, `aembed_documents`), so overriding only the sync methods would have silently changed nothing.
 - **Hides:** the table layout and SQL. `init_vectorstore_table` creates the table and `overwrite_existing=True` drops it. Metadata goes into a JSON column unless you declare columns. Here `document` and `page` are columns and the JSON column is off.
+- **Hides:** transactions. `add_documents` commits every call on its own, so a reload cannot be one transaction as in the plain version. Ingest loads a staging table (`lc_chunks_new`) and swaps it in with SQL at the end, so the API keeps answering during a reload and a failed run changes nothing.
 - **Costs:** 71 locked packages against 30. `PyPDFLoader` lives in `langchain-community`, which warns at import that it is being sunset, with no standalone package for it yet. The database URL needs SQLAlchemy's `postgresql+psycopg://` form.

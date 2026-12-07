@@ -38,6 +38,9 @@ PAGE_LABEL = re.compile(r"^(\d+|G)-\d+$")
 # never take one of the few source slots in a prompt.
 MIN_CHARS = 50
 
+# A glossary entry starts a line: "AIRMET. Inflight weather advisory ...".
+GLOSSARY_TERM = re.compile(r"^[A-Z0-9][^\n]{0,70}?\.\s")
+
 BATCH = 32
 
 STAGING = f"{TABLE}_new"
@@ -70,11 +73,39 @@ def load_chunks() -> list[Document]:
         for page in pages
         if PAGE_LABEL.match(page.metadata.get("page_label", ""))
     ]
+    glossary = [p for p in pages if p.metadata["page"].startswith("G-")]
+    chapters = [p for p in pages if not p.metadata["page"].startswith("G-")]
+
     # Splits on paragraphs, then lines, then words, until pieces fit CHUNK_CHARS.
     # It splits each page on its own, so no chunk spans two pages.
     splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_CHARS, chunk_overlap=OVERLAP_CHARS)
-    chunks = splitter.split_documents(pages)
-    return [c for c in chunks if len(c.page_content.strip()) >= MIN_CHARS]
+    chunks = [c for c in splitter.split_documents(chapters) if len(c.page_content.strip()) >= MIN_CHARS]
+    return chunks + split_glossary(glossary)
+
+
+def split_glossary(pages: list[Document]) -> list[Document]:
+    """One Document per glossary entry, cited with the page where the entry starts.
+
+    The splitter would put 10 or more unrelated terms in one chunk, and that chunk's
+    embedding matches none of them well. An entry on its own embeds as what it defines.
+
+    A definition can wrap onto a line that starts with a capital and a period, such as
+    "GPS units." A new entry therefore starts only after the previous one has ended
+    with a period. An entry that runs onto the next page stays whole.
+    """
+    entries: list[Document] = []
+    for page in pages:
+        for line in page.page_content.split("\n")[1:]:  # the first line is the page label
+            if line.strip() in ("", "Glossary"):  # "Glossary" is the running header
+                continue
+            ended = not entries or entries[-1].page_content.rstrip().endswith(".")
+            if GLOSSARY_TERM.match(line) and ended:
+                entries.append(Document(line, metadata=dict(page.metadata)))
+            elif entries:
+                entries[-1].page_content += " " + line
+    for entry in entries:
+        entry.page_content = " ".join(entry.page_content.split())
+    return entries
 
 
 def main() -> None:

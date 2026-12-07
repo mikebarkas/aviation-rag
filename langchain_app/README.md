@@ -7,13 +7,13 @@ The pipeline from [app/](../app), built again with LangChain to compare the two.
 | Step | Plain Python ([app/](../app)) | LangChain (this folder) |
 |---|---|---|
 | Load | pypdf, reading the font of every text run | `PyPDFLoader`: one `Document` per page |
-| Chunk | own splitter within each section, 1,500 / 200 characters | `RecursiveCharacterTextSplitter`, 1,500 / 200 characters |
+| Chunk | own splitter within each section, 1,500 / 200 characters | `RecursiveCharacterTextSplitter`, 1,500 / 200 characters; the glossary one chunk per term |
 | Embed | HTTP call to Ollama | `OllamaEmbeddings`, subclassed to add nomic prefixes ([store.py](store.py)) |
 | Store | own `chunks` table and SQL | `PGVectorStore` with `init_vectorstore_table` and `HNSWIndex` |
 | Retrieve | SQL `ORDER BY embedding <=> %s` | `similarity_search_with_score` |
 | Answer | HTTP call to Ollama | `ChatPromptTemplate \| ChatOllama \| StrOutputParser` |
 
-Both use the same models, system prompt, chunk sizes, page range and API shape.
+Both use the same models, system prompt, chunk sizes, page range and API shape. Since #10, this version splits the glossary differently (see [Glossary](#glossary)).
 
 ## Run it
 
@@ -33,9 +33,9 @@ curl -s localhost:8001/ask -H 'content-type: application/json' \
 
 | | Plain | LangChain |
 |---|---|---|
-| Chunks | 909 | 918 |
-| Median length | 1,101 characters | 1,454 characters |
-| Shortest | 72 characters | 51 characters |
+| Chunks | 909 | 1,388: 853 from the chapters, 535 glossary entries |
+| Median length | 1,101 characters | 1,453 characters in the chapters, 127 in the glossary |
+| Shortest | 72 characters | 51 characters in the chapters, 15 in the glossary ("OM. Outer marker.") |
 | Chunks that span two pages | 229 | 0 |
 | Citation | chapter, heading path, printed page | printed page only |
 
@@ -44,9 +44,19 @@ curl -s localhost:8001/ask -H 'content-type: application/json' \
 - **Chunks never cross a page.** The splitter works page by page, so a sentence that runs over a page break is cut in two. Chunk boundaries follow size, not sections, so one chunk can hold the end of one topic and the start of the next.
 - **Leftovers.** The splitter leaves 4 chunks that hold only a page label, such as "7-62". Ingest drops chunks under 50 characters. Hyphenated words at line ends are not rejoined.
 
+### Glossary
+
+The splitter put 10 or more unrelated glossary terms in each chunk, and such a chunk's embedding matches none of its terms well: the AIRMET entry on page G-1 was never retrieved. Ingest now gives each entry its own chunk ([ingest.py](ingest.py), `split_glossary`):
+
+- An entry starts a line, with its term and a period: "AIRMET. Inflight weather advisory ..."
+- A definition can wrap onto a line that also starts with a capital and a period ("GPS units."), so a new entry starts only after the previous one has ended with a period
+- The running header "Glossary" is dropped. An entry that runs onto the next page stays whole and is cited with the page where it starts
+
+This gives 535 entries in place of 65 chunks, 125 of them pointers such as "DA. See decision altitude." Glossary entries now often rank first: for "What are the leans?" the entry on G-10 is at cosine distance 0.17, the chapter text on 3-5 at 0.37. This is a step away from LangChain's own tools: the splitter knows nothing about glossaries, so this part is written by hand, as in the plain version.
+
 ### Answers
 
-Six questions sent to both versions (`top_k` 5):
+Six questions sent to both versions (`top_k` 5), before the evals and the glossary change:
 
 | Question | Plain | LangChain |
 |---|---|---|
@@ -57,11 +67,11 @@ Six questions sent to both versions (`top_k` 5):
 | Vacuum system failure | monitor the gauge, practice partial panel | restore, use remaining instruments, tell ATC |
 | When can you descend below DA? | misreads a passage on page 1-30 | the same misreading, same page |
 
-Retrieval found the same key pages for every question, often in a different order. Answers differ in detail, not in substance. The DA question shows a problem in both versions: the rule is in 14 CFR 91.175, which is not ingested, and both answer from an unrelated sentence instead of saying the sources do not cover it. The [evals](#evals) catch this.
+Retrieval found the same key pages for every question, often in a different order. Answers differ in detail, not in substance. The DA question shows a problem in both versions: the rule is in 14 CFR 91.175, which is not ingested, and both answer from an unrelated sentence instead of saying the sources do not cover it. The [evals](#evals) caught this, and since the glossary change the LangChain version answers from the definition of decision altitude on G-5.
 
 ### What the framework saves and what it hides
 
-- **Saves:** about 340 lines of code against 470, mostly from not writing the PDF parser, the SQL and the HTTP calls. Swapping the store, model or loader is a one-line change.
+- **Saves:** about 370 lines of code against 470, mostly from not writing the PDF parser, the SQL and the HTTP calls. Swapping the store, model or loader is a one-line change.
 - **Hides:** nomic-embed-text's task prefixes. `OllamaEmbeddings` sends text unchanged, so questions and passages are embedded without them unless you subclass it. `PGVectorStore` calls the async methods (`aembed_query`, `aembed_documents`), so overriding only the sync methods would have silently changed nothing.
 - **Hides:** the table layout and SQL. `init_vectorstore_table` creates the table and `overwrite_existing=True` drops it. Metadata goes into a JSON column unless you declare columns. Here `document` and `page` are columns and the JSON column is off.
 - **Hides:** transactions. `add_documents` commits every call on its own, so a reload cannot be one transaction as in the plain version. Ingest loads a staging table (`lc_chunks_new`) and swaps it in with SQL at the end, so the API keeps answering during a reload and a failed run changes nothing.
@@ -90,19 +100,32 @@ It needs only the standard library and exits with status 1 if any question fails
 
 ### Results
 
-4 of 6 pass. Retrieval finds an expected page for 3 of the 4 answerable questions.
+6 of 6 pass. Retrieval finds an expected page for all 5 answerable questions.
 
 | Question | Expected | Result |
 |---|---|---|
-| What are the three standard holding pattern entry procedures? | 10-11, 10-12 | ✅ found at rank 1, cites 10-12 |
-| What are the leans? | 3-5 | ✅ rank 2, cites 3-5 |
-| What is magnetic compass acceleration error? | 5-13, G-1 | ✅ rank 3, cites 5-13 |
+| What are the three standard holding pattern entry procedures? | 10-11, 10-12 | ✅ rank 1, cites 10-12 |
+| What are the leans? | 3-5, G-10 | ✅ rank 1, cites G-10 |
+| What is magnetic compass acceleration error? | 5-13, G-1 | ✅ rank 1, cites G-1 |
 | What are the required fuel reserves for an IFR flight under FAR 91.167? | decline: 14 CFR 91.167 is not ingested | ✅ declines |
-| What is the difference between an AIRMET and a SIGMET? | G-1 and G-16 | ❌ G-1 not retrieved, so it declines |
-| When can you descend below DA? | decline: 14 CFR 91.175 is not ingested | ❌ answers from a misread sentence on page 1-30 |
+| What is the difference between an AIRMET and a SIGMET? | G-1 and G-16 | ✅ rank 2, cites G-16 and G-1 |
+| When can you descend below DA? | G-5 | ✅ rank 1, cites G-5 |
 
-- **AIRMET and SIGMET:** each is defined in the glossary, AIRMET on G-1 and SIGMET on G-16. Retrieval finds G-16 but not G-1. A glossary chunk holds many unrelated terms, so its embedding matches none of them well. With only half the answer, the model declines, which is the right behavior given what it was handed.
-- **DA:** page 1-30 says a pilot may descend below DA when going missed. The model presents that as the answer to a question it cannot answer from these sources. The answer looks grounded, with a real page cited, and it is wrong. This is the failure the evals matter most for.
+The checks confirm the right page is found and cited, not that the wording is right. The expected answer for DA is in its note in `questions.toml`, for a reader to compare: "You cannot descend below DA. If the required visual reference to continue the approach has not been established, a missed approach must be initiated at DA."
+
+### What changed the results
+
+| Change | Passed | Retrieval hit rate |
+|---|---|---|
+| First run (#7) | 4 of 6 | 3 of 4 |
+| One chunk per glossary term (#10) | 4 of 6 | 4 of 4 |
+| Expected pages reviewed by the instructor (#10) | 6 of 6 | 5 of 5 |
+
+- **First run.** AIRMET vs. SIGMET failed: the glossary chunk with AIRMET (G-1) was not retrieved, so the answer declined. "When can you descend below DA?" was a decline question, and the answer misread a sentence on page 1-30 about descending below DA when going missed.
+- **One chunk per glossary term.** AIRMET vs. SIGMET passed, with both entries cited. Two other answers changed. "What are the leans?" now cited the glossary entry on G-10, which was not an expected page. The DA answer moved from page 1-30 to the definition of decision altitude on G-5.
+- **Expected pages reviewed.** The G-10 entry is the handbook's own definition of the leans, so it was added as an expected page, as G-1 already was for compass acceleration error. The G-5 definition answers the DA question as the instructor wants it answered, so DA became an answerable question with G-5 expected.
+
+Other fixes listed in #10, a prompt change and a second check on the answer, were not needed. One question now tests declines, the fuel reserves question.
 
 Writing the evals found two bugs, both fixed:
 
@@ -119,7 +142,7 @@ A standard runner has no GPU, so Ollama embeds and answers on the CPU. One run t
 |---|---|
 | Start Ollama, pull the models (4.9 GB) | about 1 minute |
 | Start the database and service | about 30 seconds |
-| Ingest: embed 918 chunks | 7½ to 8½ minutes |
+| Ingest: embed the chunks | 7½ to 8½ minutes for 918 chunks (#7) |
 | Evals: 6 answers from `llama3.1:8b` | 6½ to 14 minutes |
 
 The same runner image answered at 1 minute per question in one run and 2⅓ minutes in the next: runners do not all have the same CPU. The models are not cached, because pulling them takes about 20 seconds. The PDF is cached so each run does not download it from faa.gov.

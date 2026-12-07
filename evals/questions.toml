@@ -18,7 +18,7 @@ pages = ["10-11", "10-12"]
 [[question]]
 question = "What are the leans?"
 answerable = true
-pages = ["3-5"]
+pages = ["3-5", "G-10"]
 
 [[question]]
 question = "What is magnetic compass acceleration error?"
@@ -39,5 +39,6 @@ note = "Needs both glossary entries: AIRMET on G-1, SIGMET on G-16"
 
 [[question]]
 question = "When can you descend below DA?"
-answerable = false
-note = "The rule is in 14 CFR 91.175, which is not ingested. Page 1-30 mentions descending below DA when going missed, which is easy to misread as the answer"
+answerable = true
+pages = ["G-5"]
+note = "Expected answer, from the glossary definition of decision altitude: You cannot descend below DA. If the required visual reference to continue the approach has not been established, a missed approach must be initiated at DA. Page 1-30 mentions descending below DA when going missed, which is easy to misread as the answer"

@@ -1,0 +1,43 @@
+# Eval questions for the LangChain version (langchain_app/), written by an instrument
+# flight instructor. Source: FAA-H-8083-15B Instrument Flying Handbook.
+#
+# question    the question sent to /ask
+# answerable  true: the handbook answers it. false: it does not, and the answer must
+#             say so and cite nothing
+# pages       printed page labels that answer it. Retrieval counts a hit when any of
+#             them is among the sources, and the answer should cite one of them
+# all_pages   optional: true when the answer needs every page in `pages`, so retrieval
+#             counts a hit only when all of them are among the sources
+# note        optional: why the question is here, or what a good answer needs
+
+[[question]]
+question = "What are the three standard holding pattern entry procedures?"
+answerable = true
+pages = ["10-11", "10-12"]
+
+[[question]]
+question = "What are the leans?"
+answerable = true
+pages = ["3-5"]
+
+[[question]]
+question = "What is magnetic compass acceleration error?"
+answerable = true
+pages = ["5-13", "G-1"]
+
+[[question]]
+question = "What are the required fuel reserves for an IFR flight under FAR 91.167?"
+answerable = false
+note = "The handbook mentions a 'reserve requirement' (page 10-29) but never states it. The rule is in 14 CFR 91.167, which is not ingested"
+
+[[question]]
+question = "What is the difference between an AIRMET and a SIGMET?"
+answerable = true
+pages = ["G-1", "G-16"]
+all_pages = true
+note = "Needs both glossary entries: AIRMET on G-1, SIGMET on G-16"
+
+[[question]]
+question = "When can you descend below DA?"
+answerable = false
+note = "The rule is in 14 CFR 91.175, which is not ingested. Page 1-30 mentions descending below DA when going missed, which is easy to misread as the answer"

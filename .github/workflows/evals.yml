@@ -1,0 +1,76 @@
+# Evals for the LangChain version: ingest the handbook, then score the answers to the
+# questions in evals/questions.toml. Results are in the job summary.
+#
+# Runs on a standard GitHub runner, which has no GPU: Ollama answers on the CPU, so a run
+# takes a while. Each step's duration is shown in the run log.
+
+name: Evals
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "langchain_app/**"
+      - "evals/**"
+      - "docker-compose.yml"
+      - ".github/workflows/evals.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The models are 4.8 GB: cache them instead of downloading them on every run.
+      - name: Cache Ollama models
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama/models
+          key: ollama-models-llama3.1-8b-nomic-embed-text
+
+      # The PDF comes from faa.gov; cache it so each run does not fetch it again.
+      - name: Cache source documents
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: source-documents-FAA-H-8083-15B
+
+      # Ollama runs outside Docker Compose, as it does locally. Here it runs in its own
+      # container, published on the runner's port 11434, where api-langchain finds it
+      # through host.docker.internal.
+      - name: Start Ollama
+        run: |
+          docker run -d --name ollama -p 11434:11434 -v ~/.ollama/models:/root/.ollama/models ollama/ollama:0.40.16
+          until curl -sf localhost:11434/api/version; do sleep 1; done
+
+      - name: Pull models
+        run: |
+          docker exec ollama ollama pull nomic-embed-text
+          docker exec ollama ollama pull llama3.1:8b
+
+      - name: Start database and LangChain service
+        run: |
+          docker compose up -d --build --wait db api-langchain
+
+      - name: Ingest
+        run: docker compose exec -T api-langchain python -m langchain_app.ingest
+
+      - name: Run evals
+        run: python3 evals/run.py --verbose
+
+      - name: Service logs
+        if: failure()
+        run: |
+          docker compose logs api-langchain
+          docker logs ollama
+
+      # The containers write as root. Hand the files back to the runner user so the
+      # caches above can be saved when the job ends.
+      - name: Make cached files readable
+        if: always()
+        run: sudo chown -R "$USER" ~/.ollama data

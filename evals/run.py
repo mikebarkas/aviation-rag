@@ -44,7 +44,8 @@ CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 DECLINE = re.compile(
     r"sources? (?:do|does) not (?:answer|provide|contain|mention)"
     r"|(?:neither|none of the) sources? (?:provides?|contains?|mentions?|answers?)"
-    r"|(?:not|no information) (?:answered|mentioned|provided) in the sources",
+    r"|(?:not|no information) (?:answered|mentioned|provided) in the sources"
+    r"|no information (?:in|from) the (?:provided )?sources?",
     re.IGNORECASE,
 )
 

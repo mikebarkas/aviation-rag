@@ -26,16 +26,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The models are 4.8 GB: cache them instead of downloading them on every run.
-      - name: Cache Ollama models
-        uses: actions/cache@v4
-        with:
-          path: ~/.ollama/models
-          key: ollama-models-llama3.1-8b-nomic-embed-text
-
-      # The PDF comes from faa.gov; cache it so each run does not fetch it again.
-      - name: Cache source documents
-        uses: actions/cache@v4
+      # The PDF comes from faa.gov; cache it so each run does not fetch it again. The
+      # models are not cached: pulling them takes about 20 seconds on a GitHub runner.
+      - name: Restore source documents
+        id: documents
+        uses: actions/cache/restore@v4
         with:
           path: data
           key: source-documents-FAA-H-8083-15B
@@ -45,7 +40,7 @@ jobs:
       # through host.docker.internal.
       - name: Start Ollama
         run: |
-          docker run -d --name ollama -p 11434:11434 -v ~/.ollama/models:/root/.ollama/models ollama/ollama:0.40.16
+          docker run -d --name ollama -p 11434:11434 ollama/ollama:0.40.16
           until curl -sf localhost:11434/api/version; do sleep 1; done
 
       - name: Pull models
@@ -69,8 +64,15 @@ jobs:
           docker compose logs api-langchain
           docker logs ollama
 
-      # The containers write as root. Hand the files back to the runner user so the
-      # caches above can be saved when the job ends.
-      - name: Make cached files readable
-        if: always()
-        run: sudo chown -R "$USER" ~/.ollama data
+      # Saved even when the evals fail, which plain actions/cache would skip. Ingest
+      # downloads the PDF as root inside the container, so hand it to the runner user first.
+      - name: Make source documents readable
+        if: always() && steps.documents.outputs.cache-hit != 'true' && hashFiles('data/*.pdf') != ''
+        run: sudo chown -R "$USER" data
+
+      - name: Save source documents
+        if: always() && steps.documents.outputs.cache-hit != 'true' && hashFiles('data/*.pdf') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: source-documents-FAA-H-8083-15B

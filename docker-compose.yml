@@ -31,5 +31,22 @@ services:
       db:
         condition: service_healthy
 
+  # The same pipeline built with LangChain (langchain_app/). Own image and table, same database.
+  api-langchain:
+    build: ./langchain_app
+    environment:
+      DATABASE_URL: postgresql+psycopg://rag:rag@db:5432/rag
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      DATA_DIR: /app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "8001:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:

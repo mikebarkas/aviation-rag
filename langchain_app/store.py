@@ -5,7 +5,14 @@ from functools import cache
 from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain_postgres import PGEngine, PGVectorStore
 
-from langchain_app.config import CHAT_MODEL, DATABASE_URL, EMBED_MODEL, OLLAMA_URL, TABLE
+from langchain_app.config import (
+    CHAT_CONTEXT,
+    CHAT_MODEL,
+    DATABASE_URL,
+    EMBED_MODEL,
+    OLLAMA_URL,
+    TABLE,
+)
 
 # Columns of their own for the citation fields, instead of a JSON blob, to keep the
 # table easy to read in psql. Everything else in a Document's metadata is dropped.
@@ -61,4 +68,4 @@ def vector_store() -> PGVectorStore:
 
 def chat_model() -> ChatOllama:
     # temperature 0: study answers should not vary between runs
-    return ChatOllama(model=CHAT_MODEL, base_url=OLLAMA_URL, temperature=0)
+    return ChatOllama(model=CHAT_MODEL, base_url=OLLAMA_URL, temperature=0, num_ctx=CHAT_CONTEXT)

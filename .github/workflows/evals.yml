@@ -1,0 +1,78 @@
+# Evals for the LangChain version: ingest the handbook, then score the answers to the
+# questions in evals/questions.toml. Results are in the job summary.
+#
+# Runs on a standard GitHub runner, which has no GPU: Ollama answers on the CPU, so a run
+# takes a while. Each step's duration is shown in the run log.
+
+name: Evals
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "langchain_app/**"
+      - "evals/**"
+      - "docker-compose.yml"
+      - ".github/workflows/evals.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The PDF comes from faa.gov; cache it so each run does not fetch it again. The
+      # models are not cached: pulling them takes about 20 seconds on a GitHub runner.
+      - name: Restore source documents
+        id: documents
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: source-documents-FAA-H-8083-15B
+
+      # Ollama runs outside Docker Compose, as it does locally. Here it runs in its own
+      # container, published on the runner's port 11434, where api-langchain finds it
+      # through host.docker.internal.
+      - name: Start Ollama
+        run: |
+          docker run -d --name ollama -p 11434:11434 ollama/ollama:0.40.16
+          until curl -sf localhost:11434/api/version; do sleep 1; done
+
+      - name: Pull models
+        run: |
+          docker exec ollama ollama pull nomic-embed-text
+          docker exec ollama ollama pull llama3.1:8b
+
+      - name: Start database and LangChain service
+        run: |
+          docker compose up -d --build --wait db api-langchain
+
+      - name: Ingest
+        run: docker compose exec -T api-langchain python -m langchain_app.ingest
+
+      - name: Run evals
+        run: python3 evals/run.py --verbose
+
+      - name: Service logs
+        if: failure()
+        run: |
+          docker compose logs api-langchain
+          docker logs ollama
+
+      # Saved even when the evals fail, which plain actions/cache would skip. Ingest
+      # downloads the PDF as root inside the container, so hand it to the runner user first.
+      - name: Make source documents readable
+        if: always() && steps.documents.outputs.cache-hit != 'true' && hashFiles('data/*.pdf') != ''
+        run: sudo chown -R "$USER" data
+
+      - name: Save source documents
+        if: always() && steps.documents.outputs.cache-hit != 'true' && hashFiles('data/*.pdf') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: source-documents-FAA-H-8083-15B

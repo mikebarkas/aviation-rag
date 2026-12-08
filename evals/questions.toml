@@ -31,6 +31,11 @@ answerable = false
 note = "The handbook mentions a 'reserve requirement' (page 10-29) but never states it. The rule is in 14 CFR 91.167, which is not ingested"
 
 [[question]]
+question = "When is supplemental oxygen required for the flight crew?"
+answerable = false
+note = "The rule is in 14 CFR 91.211, which is not ingested. The handbook mentions oxygen only for hypoxia, night vision and the makeup of the atmosphere"
+
+[[question]]
 question = "What is the difference between an AIRMET and a SIGMET?"
 answerable = true
 pages = ["G-1", "G-16"]

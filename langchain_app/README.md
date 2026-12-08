@@ -79,7 +79,7 @@ Retrieval found the same key pages for every question, often in a different orde
 
 ## Evals
 
-Six questions written by an instrument flight instructor, in [evals/questions.toml](../evals/questions.toml). [evals/run.py](../evals/run.py) sends each to `/ask` over HTTP and checks the response:
+Seven questions written by an instrument flight instructor, in [evals/questions.toml](../evals/questions.toml). [evals/run.py](../evals/run.py) sends each to `/ask` over HTTP and checks the response:
 
 | Check | For | Passes when |
 |---|---|---|
@@ -100,7 +100,7 @@ It needs only the standard library and exits with status 1 if any question fails
 
 ### Results
 
-6 of 6 pass. Retrieval finds an expected page for all 5 answerable questions.
+7 of 7 pass. Retrieval finds an expected page for all 5 answerable questions.
 
 | Question | Expected | Result |
 |---|---|---|
@@ -108,6 +108,7 @@ It needs only the standard library and exits with status 1 if any question fails
 | What are the leans? | 3-5, G-10 | ✅ rank 1, cites G-10 |
 | What is magnetic compass acceleration error? | 5-13, G-1 | ✅ rank 1, cites G-1 |
 | What are the required fuel reserves for an IFR flight under FAR 91.167? | decline: 14 CFR 91.167 is not ingested | ✅ declines |
+| When is supplemental oxygen required for the flight crew? | decline: 14 CFR 91.211 is not ingested | ✅ declines |
 | What is the difference between an AIRMET and a SIGMET? | G-1 and G-16 | ✅ rank 2, cites G-16 and G-1 |
 | When can you descend below DA? | G-5 | ✅ rank 1, cites G-5 |
 
@@ -120,12 +121,13 @@ The checks confirm the right page is found and cited, not that the wording is ri
 | First run (#7) | 4 of 6 | 3 of 4 |
 | One chunk per glossary term (#10) | 4 of 6 | 4 of 4 |
 | Expected pages reviewed by the instructor (#10) | 6 of 6 | 5 of 5 |
+| A second question the handbook cannot answer (#13) | 7 of 7 | 5 of 5 |
 
 - **First run.** AIRMET vs. SIGMET failed: the glossary chunk with AIRMET (G-1) was not retrieved, so the answer declined. "When can you descend below DA?" was a decline question, and the answer misread a sentence on page 1-30 about descending below DA when going missed.
 - **One chunk per glossary term.** AIRMET vs. SIGMET passed, with both entries cited. Two other answers changed. "What are the leans?" now cited the glossary entry on G-10, which was not an expected page. The DA answer moved from page 1-30 to the definition of decision altitude on G-5.
 - **Expected pages reviewed.** The G-10 entry is the handbook's own definition of the leans, so it was added as an expected page, as G-1 already was for compass acceleration error. The G-5 definition answers the DA question as the instructor wants it answered, so DA became an answerable question with G-5 expected.
 
-Other fixes listed in #10, a prompt change and a second check on the answer, were not needed. One question now tests declines, the fuel reserves question.
+Other fixes listed in #10, a prompt change and a second check on the answer, were not needed. That left one question testing declines, so #13 added a second: supplemental oxygen, which the handbook mentions only for hypoxia, night vision and the makeup of the atmosphere. It declined from the start; it is there to catch a later change that makes the model answer from memory.
 
 Writing the evals found two bugs, both fixed:
 
@@ -136,13 +138,13 @@ Matching decline wording is fragile: the first CI run declined with a wording th
 
 ### Run time in GitHub Actions
 
-A standard runner has no GPU, so Ollama embeds and answers on the CPU. One run takes 15 to 25 minutes:
+A standard runner has no GPU, so Ollama embeds and answers on the CPU. One run takes 10 to 25 minutes, depending on the runner:
 
 | Step | Time |
 |---|---|
 | Start Ollama, pull the models (4.9 GB) | about 1 minute |
 | Start the database and service | about 30 seconds |
-| Ingest: embed 1,388 chunks | about 9 minutes |
-| Evals: 6 answers from `llama3.1:8b` | 6½ to 14 minutes |
+| Ingest: embed 1,388 chunks | 4 to 9 minutes |
+| Evals: 7 answers from `llama3.1:8b` | 4 to 14 minutes |
 
-The same runner image answered at 1 minute per question in one run and 2⅓ minutes in the next: runners do not all have the same CPU. The models are not cached, because pulling them takes about 20 seconds. The PDF is cached so each run does not download it from faa.gov.
+The same runner image has taken from about 35 seconds to 2⅓ minutes per answer: runners do not all have the same CPU. The models are not cached, because pulling them takes about 20 seconds. The PDF is cached so each run does not download it from faa.gov.

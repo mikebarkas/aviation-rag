@@ -138,13 +138,13 @@ Matching decline wording is fragile: the first CI run declined with a wording th
 
 ### Run time in GitHub Actions
 
-A standard runner has no GPU, so Ollama embeds and answers on the CPU. One run takes 15 to 25 minutes:
+A standard runner has no GPU, so Ollama embeds and answers on the CPU. One run takes 10 to 25 minutes, depending on the runner:
 
 | Step | Time |
 |---|---|
 | Start Ollama, pull the models (4.9 GB) | about 1 minute |
 | Start the database and service | about 30 seconds |
-| Ingest: embed 1,388 chunks | about 9 minutes |
-| Evals: 7 answers from `llama3.1:8b` | 7 to 16 minutes |
+| Ingest: embed 1,388 chunks | 4 to 9 minutes |
+| Evals: 7 answers from `llama3.1:8b` | 4 to 14 minutes |
 
-The same runner image answered at 1 minute per question in one run and 2⅓ minutes in the next: runners do not all have the same CPU. The models are not cached, because pulling them takes about 20 seconds. The PDF is cached so each run does not download it from faa.gov.
+The same runner image has taken from about 35 seconds to 2⅓ minutes per answer: runners do not all have the same CPU. The models are not cached, because pulling them takes about 20 seconds. The PDF is cached so each run does not download it from faa.gov.

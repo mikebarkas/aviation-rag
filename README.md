@@ -78,4 +78,4 @@ Ollama runs outside Docker. By default the API reaches Ollama on the host machin
 
 - One document. "When can you descend below DA?" gets "the sources do not answer": the rule is in 14 CFR 91.175, which is not ingested yet. The model declining here is the intended behavior.
 - Figures and tables are not read, only their surrounding text.
-- No evaluation yet; retrieval hit rate and groundedness are the next step.
+- This version is not evaluated. The LangChain version is: `evals/run.py` checks retrieval, citations and declines on the questions in `evals/questions.toml`, and runs in GitHub Actions (`.github/workflows/evals.yml`). Results are in [langchain_app/README.md](langchain_app/README.md).
